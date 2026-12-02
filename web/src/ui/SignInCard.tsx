@@ -22,9 +22,11 @@ export interface SignInProps {
   error?: string;
   /** shown as a popup: the close button */
   onClose?: () => void;
+  /** a second, plain way on without an account ("Not now"): a guest's answer is then not counted, and the task goes on */
+  later?: string;
 }
 
-export function SignInCard({ next, reason, error: given, onClose }: SignInProps) {
+export function SignInCard({ next, reason, error: given, onClose, later }: SignInProps) {
   const auth = authInfo();
   const google = googleSignInUrl(next);
   const [email, setEmail] = useState('');
@@ -169,6 +171,11 @@ export function SignInCard({ next, reason, error: given, onClose }: SignInProps)
             </p>
           )}
         </>
+      )}
+      {later && onClose && (
+        <button class="sx-later" onClick={onClose} data-testid="signin-not-now">
+          {later}
+        </button>
       )}
     </div>
   );

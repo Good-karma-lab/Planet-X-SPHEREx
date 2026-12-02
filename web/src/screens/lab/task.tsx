@@ -407,6 +407,8 @@ export function useLabTask(a: TaskArgs): LabTaskView {
     /** a square: the next one is taken only when "Next" is clicked (27 Nov 2026, С4: one was given by itself, unasked) */
     later?: boolean;
     none: string;
+    /** a guest who chose "Not now": nothing was sent; the sign-in link (do=) still gives this answer once they sign in */
+    guest?: { why: 'look' | 'answer'; action: string };
   } | null>(null);
   // how the task was looked at: seconds with the lab visible, and which passes were on show
   const look = useRef({ seconds: 0, passes: new Set<number>() });
@@ -479,8 +481,13 @@ export function useLabTask(a: TaskArgs): LabTaskView {
 
   async function close(result: string, answers?: string[]) {
     if (!task || busy) return;
-    // a guest: the popup; the sign-in link comes back to this task with the answer, and it is given then
-    if (!si.signedIn) return si.ask(task.kind === 'cell' ? 'look' : 'answer', answers ? `path:${answers.join('.')}` : `answer:${result}`);
+    // a guest: the popup; the sign-in link comes back to this task with the answer, and it is given then. "Not now" (or closing the
+    // popup) ends the task here with nothing sent, and the next one is a click away: a guest was left on the question (2 Dec 2026)
+    if (!si.signedIn) {
+      const why = task.kind === 'cell' ? 'look' : 'answer';
+      const action = answers ? `path:${answers.join('.')}` : `answer:${result}`;
+      return si.ask(why, action, () => void finishAsGuest(result, answers, { why, action }));
+    }
     setBusy(true);
     setLine('saving…');
     const markIds = a.marksHere.map((m) => m.id);
@@ -537,14 +544,7 @@ export function useLabTask(a: TaskArgs): LabTaskView {
       points = typeof got.points === 'number' ? got.points : null;
       pending = !!ag && !ag.settled && !points;
     }
-    // what was said, in the words of the answers
-    const said: [string, string][] =
-      answers && steps
-        ? answers.map((x, k) => {
-            const st = stepAt(steps, answers.slice(0, k));
-            return [st?.question ?? '', st?.answers.find((q) => q.id === x)?.label ?? x];
-          })
-        : [[body?.question ?? T.ask, body?.answers?.find((q) => q.id === result)?.label ?? T.answers.find(([q]) => q === result)?.[1] ?? result]];
+    const said = saidOf(result, answers);
     // (a lead's questions have no "Next": one asked for here was a task nobody opened)
     const later = task.kind === 'cell' && !a.embedded;
     const next = a.embedded || later ? null : await takeTask(task.kind as Takeable);
@@ -560,6 +560,29 @@ export function useLabTask(a: TaskArgs): LabTaskView {
       later,
       none: next === 'failed' ? 'Tasks did not answer' : 'No more tasks of this kind',
     });
+  }
+  /** A guest's answer, not sent: the task shows as finished, with what the answer leads to (the series' own words, no service) and
+   *  the next task a click away; "Sign in to count it" is the sign-in link that gives this answer after. */
+  async function finishAsGuest(result: string, answers: string[] | undefined, guest: { why: 'look' | 'answer'; action: string }) {
+    if (!task) return;
+    setBusy(true);
+    const said = saidOf(result, answers);
+    const got = ['Your answer is not counted without a sign-in', ...(answers && seriesId && result ? [nextWord(seriesId, result)] : [])];
+    const later = task.kind === 'cell' && !a.embedded;
+    const next = a.embedded || later ? null : await takeTask(task.kind as Takeable);
+    setBusy(false);
+    setLine('');
+    const to = next && next !== 'failed' && next.id !== id ? taskParams(next) : null;
+    setDone({ said, got, points: null, pending: false, next: to, later, none: next === 'failed' ? 'Tasks did not answer' : 'No more tasks of this kind', guest });
+  }
+  /** what was said, in the words of the answers */
+  function saidOf(result: string, answers?: string[]): [string, string][] {
+    return answers && steps
+      ? answers.map((x, k) => {
+          const st = stepAt(steps, answers.slice(0, k));
+          return [st?.question ?? '', st?.answers.find((q) => q.id === x)?.label ?? x];
+        })
+      : [[body?.question ?? T.ask, body?.answers?.find((q) => q.id === result)?.label ?? T.answers.find(([q]) => q === result)?.[1] ?? result]];
   }
   /** the next square, taken now that "Next" was clicked */
   async function takeLater() {
@@ -617,7 +640,7 @@ export function useLabTask(a: TaskArgs): LabTaskView {
       </div>
       {done && (
         <div class="tp-done" data-testid="task-done">
-          <div class="tp-ask">Recorded</div>
+          <div class="tp-ask">{done.guest ? 'Answered' : 'Recorded'}</div>
           <ol class="tp-said">
             {done.said.map(([q, x], k) => (
               <li key={k}>
@@ -631,22 +654,24 @@ export function useLabTask(a: TaskArgs): LabTaskView {
               {g}
             </div>
           ))}
-          <div class="mono-s tp-points">
-            {done.pending ? 'points when people agree' : done.points == null ? 'not counted' : done.points > 0 ? `+${done.points} points` : '0 points'}{' '}
-            ·{' '}
-            <a class="cb-link" href="#/me">
-              Cabinet
-            </a>
-          </div>
+          {!done.guest && (
+            <div class="mono-s tp-points">
+              {done.pending ? 'points when people agree' : done.points == null ? 'not counted' : done.points > 0 ? `+${done.points} points` : '0 points'}{' '}
+              ·{' '}
+              <a class="cb-link" href="#/me">
+                Cabinet
+              </a>
+            </div>
+          )}
           {a.embedded ? (
             <div class="mono-s">then the quarter below</div>
           ) : done.later ? (
             <button class="btn sm primary tp-next" disabled={busy} onClick={() => void takeLater()} data-testid="task-next">
-              Next: {T.title.toLowerCase()}
+              {done.guest ? 'Next: another square' : `Next: ${T.title.toLowerCase()}`}
             </button>
           ) : done.next ? (
             <button class="btn sm primary tp-next" onClick={() => a.open(done.next!)} data-testid="task-next">
-              Next: {T.title.toLowerCase()}
+              {done.guest ? 'Next: another finding' : `Next: ${T.title.toLowerCase()}`}
             </button>
           ) : (
             <>
@@ -654,6 +679,12 @@ export function useLabTask(a: TaskArgs): LabTaskView {
               {/* nothing of this kind is left: a square always is */}
               {task.kind !== 'cell' && <GiveSquareButton />}
             </>
+          )}
+          {done.guest && (
+            // the sign-in link that gives this very answer once the guest is signed in (do=), as before
+            <button class="btn sm tp-signin" onClick={() => si.ask(done.guest!.why, done.guest!.action)} data-testid="task-sign-in-count">
+              Sign in to count it
+            </button>
           )}
           {/* the way to report what the machine missed stays after the answers too */}
           <button class="mini tp-missed" style={a.embedded ? { display: 'none' } : undefined} onClick={a.markMissed} title="Put a mark on something that moves or looks odd and has no ring · mark it, say what it is, the checks run" data-testid="task-missed">

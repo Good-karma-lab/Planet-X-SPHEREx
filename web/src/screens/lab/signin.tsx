@@ -2,7 +2,7 @@
 // investigation", the first mark to keep) opens this small popup instead of moving on silently. The sign-in link brings the person
 // back to the same place with `do=<the click>` in the address, and the lab does the click once they are signed in.
 import type { ComponentChildren } from 'preact';
-import { useCallback, useState } from 'preact/hooks';
+import { useCallback, useRef, useState } from 'preact/hooks';
 import { currentUser } from '../../lib/account';
 import { SignInDialog } from '../../ui/SignInCard';
 import { formatHash, parseHash } from '../../lib/route';
@@ -40,11 +40,28 @@ export function clearDo(): void {
   history.replaceState(null, '', formatHash({ ...r, params }));
 }
 
-export function useSignIn(): { signedIn: boolean; ask: (why: SignInWhy, action: string) => void; popup: ComponentChildren } {
-  const [open, setOpen] = useState<{ why: SignInWhy; action: string } | null>(null);
-  const ask = (why: SignInWhy, action: string) => setOpen({ why, action });
-  const close = useCallback(() => setOpen(null), []);
+/** `ask(why, action, onLater)`: with `onLater` the popup has "Not now", and closing it (×, Esc, a click outside) is the same "Not now":
+ *  a guest is never left on the question with no way on (2 Dec 2026, a launch blocker) */
+export function useSignIn(): {
+  signedIn: boolean;
+  ask: (why: SignInWhy, action: string, onLater?: () => void) => void;
+  popup: ComponentChildren;
+} {
+  const [open, setOpen] = useState<{ why: SignInWhy; action: string; onLater?: () => void } | null>(null);
+  const later = useRef<(() => void) | undefined>(undefined);
+  const ask = (why: SignInWhy, action: string, onLater?: () => void) => {
+    later.current = onLater;
+    setOpen({ why, action, onLater });
+  };
+  const close = useCallback(() => {
+    const go = later.current;
+    later.current = undefined;
+    setOpen(null);
+    go?.();
+  }, []);
   const signedIn = !!currentUser();
-  const popup: ComponentChildren = open ? <SignInDialog next={returnTo(open.action)} reason={REASON[open.why]} onClose={close} /> : null;
+  const popup: ComponentChildren = open ? (
+    <SignInDialog next={returnTo(open.action)} reason={REASON[open.why]} onClose={close} later={open.onLater ? 'Not now' : undefined} />
+  ) : null;
   return { signedIn, ask, popup };
 }
