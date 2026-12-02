@@ -162,3 +162,29 @@ def test_privacy_and_terms_are_server_pages() -> None:
     for path, word in (("/privacy", "Resend"), ("/terms", "leads, not discoveries")):
         r = c.get(path)
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/html") and word in r.text
+
+
+def test_coverage_counts_every_find_in_the_square(tmp_path: Path) -> None:
+    """The map paints a square by the finds its card counts: a Planet X peak found later makes a "searched, no find" square one with
+    a find (square 305-0160 showed "1 find" on its card and "searched" on the map, 2 Dec 2026)."""
+    import sqlite3
+
+    from service import routes_grid
+
+    routes_grid._finds_by_cell.clear()
+    db = GridDB(tmp_path / "product.sqlite")
+    grid.import_searched(db, [{"ra": 50.0, "dec": 8.0, "fov": 5, "state": "done", "found": 0, "key": "k", "kinds": ["passes"]}])
+    cid = grid.cell_at(50, 8).id
+    ce = grid.by_id(cid)
+    with sqlite3.connect(tmp_path / "findings.db") as c:
+        c.execute("CREATE TABLE finds(id TEXT, kind TEXT, ra REAL, dec REAL)")
+        c.execute("INSERT INTO finds VALUES('peak:a','peak',?,?)", (ce.ra, ce.dec))
+        c.execute("INSERT INTO finds VALUES('red:b','red',?,?)", (ce.ra, ce.dec))  # not a find of a square's search
+    st = SimpleNamespace(index=None, current_user=lambda request: None, cfg=SimpleNamespace(store_dir=tmp_path))
+    app = FastAPI()
+    app.include_router(make_grid_router(st, db))
+    cov = TestClient(app).get("/api/grid/coverage").json()["cells"]
+    assert {x["id"]: x["finds"] for x in cov} == {cid: 1}
+    one = TestClient(app).get(f"/api/grid/cell/{cid}").json()
+    assert one["finds"] == ["peak:a"]
+    routes_grid._finds_by_cell.clear()

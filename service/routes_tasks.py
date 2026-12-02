@@ -163,7 +163,9 @@ def open_quarters(viewed: dict[str, int], taken: set[str]) -> list[str]:
 
 READY_SCAN = 40  # quarters looked at for a built one before a cold one is given
 PROMISING_SPREAD = 12  # a promising quarter is a random one of the first this many that are built
-PLAIN_SHARE = 0.25  # and this share of the squares is a plain one, with no lead to judge first
+# and this share of the squares is a plain one, with no lead to judge first: none since 2 Dec 2026 (the user, before the launch:
+# "Give me a square" gave a square with no find to see, so every square holds a lead while there are built leads to give)
+PLAIN_SHARE = 0.0
 PROMISING_AHEAD = 64  # the quarters of the best leads that the stock builds before any other (57 had a visible peak, 4 were built)
 SPREAD = 8  # people are given a random one of the first SPREAD quarters (built ones first), so not everyone gets the same square
 PROMISING_TTL_S = 60.0
