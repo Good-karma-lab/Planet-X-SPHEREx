@@ -15,8 +15,9 @@ const KINDS: TaskKind[] = ['cell', 'finding', 'moves', 'red', 'anomaly', 'find_a
  *  ([result sent, button text]). A find's task asks the question series of its kind instead (SERIES), one step at a time. */
 export const TASKS: Record<TaskKind, { title: string; ask: string; answers: [string, string][] }> = {
   cell: { title: 'Look through a square', ask: 'Mark everything that moves and has no ring', answers: [['nothing', 'Nothing here'], ['marks', 'Done, with marks']] },
-  finding: { title: 'Check a machine finding', ask: 'Is this a real object?', answers: [['moves', 'It moves'], ['artefact', 'Artefact'], ['known', 'Known object'], ['cant_tell', 'Can’t tell']] },
-  moves: { title: 'Does it really move?', ask: 'The machine says this moves. Does it?', answers: [['moves', 'It moves'], ['still', 'It stands still'], ['artefact', 'It is an artefact'], ['cant_tell', 'Can’t tell']] },
+  // a newcomer cannot tell an artefact from a known object (catalogues say that, not people): ask only what the picture shows (2 Dec 2026)
+  finding: { title: 'Check a machine finding', ask: 'Do you see a dot in the ring?', answers: [['moves', 'Yes'], ['artefact', 'No'], ['cant_tell', 'Not sure']] },
+  moves: { title: 'Does it really move?', ask: 'Press play. Does the dot in the ring move while the stars stay still?', answers: [['moves', 'Yes'], ['still', 'No'], ['cant_tell', 'Not sure']] },
   red: { title: 'A red source', ask: '', answers: [] },
   anomaly: { title: 'An odd spectrum', ask: '', answers: [] },
   find_again: { title: 'Find it again', ask: 'Tap it if you see it.', answers: [['seen', 'Done'], ['not_seen', 'I don’t see it'], ['cant_tell', 'Not sure']] },
@@ -126,6 +127,24 @@ export const SERIES: Record<string, SeriesStep[]> = {
       { id: 'no', label: 'No', result: 'real' },
     ]),
   ],
+};
+/** What an answer means, under each question: the person sees what follows from the dot, not only where to look ("a dot on the left,
+ *  none on the right: what am I to make of it?", 2 Dec 2026) */
+export const HINT: Record<string, string> = {
+  'track.sum': 'A dot on the left only: something faint moved along this path, the kind of thing we hunt. On both: a star that stands still. On neither: noise.',
+  'track.steps': 'Press play: a real mover hops along the arrow from picture to picture. The dot is faint: “No” is a fine answer.',
+  'track.shape': 'A satellite or a plane leaves a streak. Something far away is a dot like the stars.',
+  'slow.shift': 'Something near us shifts between seasons; the stars stay put.',
+  'slow.blend': 'Two dots touching can look like one that moves: then nothing moves.',
+  'slow.old': 'A dot further back along the arrow in old pictures: it has been moving for years.',
+  'peak.left': 'A dot on the left only: something faint may move along this path, a lead for Planet X. On both: a star. On neither: noise.',
+  'peak.glow': 'A bright star’s glare makes false dots. Away from it, the lead is worth checking.',
+  'red.shape': 'A fuzzy patch is usually a galaxy far away. A sharp dot may be a cold star near us.',
+  'red.every': 'A real source is there every time. A spot seen once is a glitch.',
+  'red.glow': 'Next to a bright star or at the picture’s edge the colour is often false.',
+  'red.moved': 'A cold star near us drifts over the years: then it is a brown-dwarf lead.',
+  'anomaly.neighbour': 'A touching star mixes its light in, and the spectrum looks odd for no reason.',
+  'anomaly.broken': 'A streak, glare or a cut edge spoils the light. Clean pictures: the odd spectrum may be real.',
 };
 /** the series of a find, by the machine's kind of find (the prefix of its id) */
 export const SERIES_OF_KIND: Record<string, string> = { film: 'track', mover: 'slow', browndwarf: 'slow', peak: 'peak', red: 'red', anomaly: 'anomaly' };
@@ -699,9 +718,14 @@ export function useLabTask(a: TaskArgs): LabTaskView {
           {step ? step.question : (body?.question ?? T.ask)}
         </div>
       )}
-      {!done && step?.id === 'steps' && seriesId === 'track' && (
+      {!done && step && seriesId && HINT[`${seriesId}.${step.id}`] && (
         <small class="tp-hint" data-testid="task-hint">
-          The dot is faint: “No” is a fine answer
+          {HINT[`${seriesId}.${step.id}`]}
+        </small>
+      )}
+      {!done && !step && (task.kind === 'finding' || task.kind === 'moves') && (
+        <small class="tp-hint" data-testid="task-hint">
+          The machine marked this place. If you see nothing there, “No” is a fine answer.
         </small>
       )}
       {!done && task.kind === 'cell' && (
