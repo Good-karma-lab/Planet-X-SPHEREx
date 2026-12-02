@@ -579,6 +579,22 @@ export function Landing() {
                 </a>
                 .
               </p>
+              {/* the Product Hunt launch, 3 Dec 2026 (the user's yes, 2 Dec): their own badge, the dark one of the page */}
+              <a
+                class="lp-ph"
+                href="https://www.producthunt.com/posts/spherex-space?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=spherex-space"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="landing-ph"
+              >
+                <img
+                  src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1318087&theme=dark"
+                  alt="SPHEREx Space on Product Hunt"
+                  width="250"
+                  height="54"
+                  loading="lazy"
+                />
+              </a>
               <LatestDiscovery />
             </div>
             <PathHero />
