@@ -151,7 +151,7 @@ function SignIn({ expired }: { expired: string | undefined }) {
           </li>
         </ul>
         <p>For example: “Is there a bright dot in the ring on the left only?” → No → Recorded · 1 of 3 people answered · +10 points if yours matches theirs.</p>
-        <p>An answer you picked before signing in is kept and given when you come back.</p>
+        <p>An answer you pick and then sign in for is counted when you come back from the sign-in link.</p>
       </div>
       <SignInCard
         // coming from the lab: the link brings the person back to that very place (field, task, pass), not to the Cabinet
