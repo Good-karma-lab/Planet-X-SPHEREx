@@ -58,7 +58,14 @@ def make_grid_router(st: Any, db: GridDB | None = None) -> APIRouter:
     @router.get("/api/grid/coverage")
     async def coverage(response: Response, corners: bool = Query(False, description="also the four corners of each square")) -> Any:
         response.headers["Cache-Control"] = "no-store"
-        return {"cells": D().coverage(corners)}
+        cells = D().coverage(corners)
+        # the finds that lie in each square, whichever search made them, as the square's card counts them: the sweep's own count holds
+        # only its movers and brown dwarfs, so a square with a Planet X peak was painted "searched" while its card said "1 find"
+        # (square 305-0160, 2 Dec 2026)
+        inside = await asyncio.to_thread(finds_by_cell, st)
+        for c in cells:
+            c["finds"] = max(int(c["finds"]), inside.get(c["id"], 0))
+        return {"cells": cells}
 
     @router.get("/api/grid/cells")
     async def cells(ra: float = Query(..., ge=0, lt=360), dec: float = Query(..., ge=-90, le=90), radius: float = Query(1.0, gt=0)) -> Any:
@@ -176,6 +183,37 @@ def finds_per_cell(st: Any, cs: list[grid.Cell]) -> dict[str, int]:
         if n:
             out[c.id] = n
     return out
+
+
+FINDS_BY_CELL_TTL_S = 60.0
+_finds_by_cell: dict[str, Any] = {}
+
+
+def finds_by_cell(st: Any) -> dict[str, int]:
+    """{square id: how many Findings rows lie in it} for the whole sky, in one read of findings.db (kept FINDS_BY_CELL_TTL_S)."""
+    import sqlite3
+    import time
+
+    if _finds_by_cell.get("st") is st and time.time() - float(_finds_by_cell["at"]) < FINDS_BY_CELL_TTL_S:
+        return dict(_finds_by_cell["out"])
+    store_dir = getattr(getattr(st, "cfg", None), "store_dir", None)
+    path = store_dir / "findings.db" if store_dir is not None else None
+    out: dict[str, int] = {}
+    if path is not None and path.is_file():
+        try:
+            with sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2) as conn:
+                q = f"SELECT ra, dec FROM finds WHERE kind IN ({','.join('?' * len(FIND_KINDS))})"
+                pts = conn.execute(q, FIND_KINDS).fetchall()
+        except sqlite3.Error:
+            pts = []
+        for ra_, dec_ in pts:
+            try:
+                cid = grid.cell_at(float(ra_) % 360.0, float(dec_)).id
+            except (TypeError, ValueError):
+                continue
+            out[cid] = out.get(cid, 0) + 1
+    _finds_by_cell.update(at=time.time(), out=out, st=st)
+    return dict(out)
 
 
 def finds_in(st: Any, ce: grid.Cell) -> list[str]:
