@@ -81,7 +81,7 @@
 /* the Product Hunt badge under the hero's links: its own picture, a little smaller on a phone */
 .lp-ph { display: inline-block; margin-top: 16px; line-height: 0; }
 .lp-ph img { width: 250px; height: 54px; }
-@media (max-width: 599.98px) { .lp-ph img { width: 200px; height: 43px; } }
+@media (max-width: 599.98px) and (min-height: 480px) { .lp-ph img { width: 200px; height: 43px; } }
 /* a secondary entry: a text link, never a second button beside "Start searching" */
 .lp-link { color: var(--lp-text); font-size: 16px; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(230, 240, 243, 0.45); white-space: nowrap; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85); }
 .lp-link:hover { text-decoration-color: var(--lp-accent); color: #fff; }
