@@ -47,3 +47,6 @@
 @keyframes sx-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sx-spin { animation-duration: 2.4s; } }
 .sx-card .sx-sent { flex: 1; justify-content: center; }
+/* "Not now": the plain way on without an account, as big as a finger (a guest's task goes on, its answer not counted) */
+.sx-later { display: block; width: 100%; min-height: 44px; margin-top: 10px; border: 1px solid var(--edge, rgba(255, 255, 255, 0.16)); border-radius: 10px; background: none; color: var(--ink, #e6f0f3); font: 600 14px var(--font); cursor: pointer; }
+.sx-later:hover { background: rgba(255, 255, 255, 0.05); }
