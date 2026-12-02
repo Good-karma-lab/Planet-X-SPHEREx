@@ -486,6 +486,8 @@ export function useLabTask(a: TaskArgs): LabTaskView {
     if (!si.signedIn) {
       const why = task.kind === 'cell' ? 'look' : 'answer';
       const action = answers ? `path:${answers.join('.')}` : `answer:${result}`;
+      // a lead's question inside a square: no popup here, the square's own last answer asks once (2 Dec 2026, П2: it asked twice)
+      if (a.embedded) return void finishAsGuest(result, answers, { why, action });
       return si.ask(why, action, () => void finishAsGuest(result, answers, { why, action }));
     }
     setBusy(true);
@@ -784,10 +786,11 @@ export function useLabTask(a: TaskArgs): LabTaskView {
       {/* a guest learns before answering what an answer needs and what comes of it (the answer clicked is still given after the sign-in) */}
       {!done && !line && task.kind !== 'cell' && step && !si.signedIn && path.length === 0 && (
         <div class="tp-guestline" data-testid="task-guest-line">
-          Your answer is kept and counts with a free{' '}
+          A free{' '}
           <button class="tp-guest" onClick={() => si.ask('answer', '')} data-testid="task-guest">
             sign-in
-          </button>
+          </button>{' '}
+          counts your answer
         </div>
       )}
       {done ? null : step ? (
@@ -799,7 +802,8 @@ export function useLabTask(a: TaskArgs): LabTaskView {
         >
           {step.answers.map((x) => (
             <button
-              key={x.id}
+              // keyed by the step too: the next question gets new buttons, so the one just pressed keeps no focus ring there (П1)
+              key={`${path.join('.')}/${x.id}`}
               // no answer stands out before the person picks one: a highlighted first answer read as the expected one (86.4, Н4)
               class={`btn sm tp-ans${x.id === 'not_sure' ? ' quiet' : ''}`}
               aria-label={x.label}

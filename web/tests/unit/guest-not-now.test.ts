@@ -53,7 +53,7 @@ const byTest = (v: LabTaskView, id: string) => find(v.panel, (p) => p['data-test
 const text = (n: unknown): string =>
   Array.isArray(n) ? n.map(text).join('') : typeof n === 'string' || typeof n === 'number' ? String(n) : n && typeof n === 'object' ? text((n as VNode).props?.children) : '';
 
-async function guestTask(task: Task, params: Record<string, string>) {
+async function guestTask(task: Task, params: Record<string, string>, extra: Record<string, unknown> = {}) {
   handTask(task);
   const opened: Record<string, string>[] = [];
   let view: LabTaskView | null = null;
@@ -69,6 +69,7 @@ async function guestTask(task: Task, params: Record<string, string>) {
     ready: true,
     shown: true,
     square: { canCount: false, why: 'Sign in to count your look', confirm: async () => false },
+    ...extra,
   } as unknown as TaskArgs;
   function Lab() {
     view = useLabTask(args);
@@ -128,6 +129,26 @@ test('a guest on a square: "Nothing here", "Not now", "Next" takes another squar
   (next!['onClick'] as () => void)();
   await vi.advanceTimersByTimeAsync(300);
   expect(lab.opened.at(-1)?.['task']).toBe('t_next_cell');
+  expect(posts).toEqual([]);
+  render(null, lab.root);
+});
+
+test('a guest on a lead inside a square: no sign-in popup there, the lead is answered and the square goes on (П2, it asked twice)', async () => {
+  const red = {
+    id: 't_red',
+    kind: 'finding',
+    finding_id: 'red:953aa6260b24',
+    ra: 10,
+    dec: 5,
+    series: { id: 'red', steps: [{ id: 'shape', question: 'A sharp dot, or a fuzzy patch?', show: 'picture', answers: [{ id: 'dot', label: 'A sharp dot', result: 'point' }] }] },
+  } as unknown as Task;
+  const lab = await guestTask(red, { task: 't_red', kind: 'finding', finding: 'red:953aa6260b24' }, { embedded: true });
+  const step1 = byTest(lab.view(), 'task-answer-dot');
+  (step1!['onClick'] as () => void)();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(find(lab.view().panel, (p) => p['later'] === 'Not now')).toBeNull();
+  const done = byTest(lab.view(), 'task-done');
+  expect(text(done!['children'])).toContain('Your answer is not counted without a sign-in');
   expect(posts).toEqual([]);
   render(null, lab.root);
 });
