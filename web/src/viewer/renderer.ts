@@ -3,6 +3,7 @@
 // layer; dets: 6 detectors; bands: 7 named bands); the saturated share is an R8 array (one layer per pass). Linear filtering of R16F is
 // core in WebGL2. A view, band, panel or pass change is a uniform change, never a request.
 
+import { softwareRenderer } from '../lib/gpu';
 import { HI, LO, SOFT } from './law';
 
 const VS = `#version 300 es
@@ -311,6 +312,9 @@ export interface Panel {
   zoom?: { cx: number; cy: number; s: number };
 }
 
+/** the drawing buffer per CSS pixel where WebGL runs on the processor */
+const SOFT_SCALE = 0.5;
+
 export class Renderer {
   private gl: WebGL2RenderingContext;
   private prog: WebGLProgram;
@@ -335,10 +339,14 @@ export class Renderer {
   private dp = 0.01;
   soft = SOFT;
 
+  /** the drawing buffer's pixels per CSS pixel on WebGL run by the processor; 0: the screen's own */
+  private scale = 0;
+
   constructor(private canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
     if (!gl) throw new Error('WebGL2 is not available in this browser');
     this.gl = gl;
+    this.scale = softwareRenderer(gl) ? SOFT_SCALE : 0;
     this.prog = this.program(VS, FS);
     const buf = (this.buf = gl.createBuffer());
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -559,8 +567,11 @@ export class Renderer {
   /** Size the drawing buffer to the canvas's CSS size and clear it. */
   begin(): { w: number; h: number } {
     const gl = this.gl;
-    const w = Math.max(1, Math.round(this.canvas.clientWidth * devicePixelRatio));
-    const h = Math.max(1, Math.round(this.canvas.clientHeight * devicePixelRatio));
+    // on WebGL run by the processor the buffer is half the CSS size: a field of 10′ is about 100 SPHEREx pixels, so nothing is lost, and the
+    // shader has a sixteenth of the pixels of a 2× screen to fill (it froze the whole browser of a computer without a graphics card)
+    const k = this.scale || devicePixelRatio;
+    const w = Math.max(1, Math.round(this.canvas.clientWidth * k));
+    const h = Math.max(1, Math.round(this.canvas.clientHeight * k));
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
@@ -579,7 +590,7 @@ export class Renderer {
     const s = isFilm ? this.film : this.stacks.get(p.stack);
     const sat = isFilm ? this.filmSat : this.sat;
     if (!s || !sat) return;
-    const r = devicePixelRatio;
+    const r = this.scale || devicePixelRatio;
     const x = Math.round(p.x * r);
     const w = Math.round(p.w * r);
     const h = Math.round(p.h * r);

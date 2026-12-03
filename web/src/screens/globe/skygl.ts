@@ -6,6 +6,7 @@
 // paints it and how many orders shallower that tile is than the order asked for (a tile that is not here yet is painted from the nearest shallower one, as on
 // the CPU). The index is rebuilt every frame from a coarse grid of exact places (every 8th pixel); only the tiles that grid touches are asked for.
 
+import { softwareRenderer } from '../../lib/gpu';
 import type { FacePt, Sampler, TilePixels } from '../../lib/hips';
 
 const TILE = 512;
@@ -197,9 +198,23 @@ export class GlSky {
   why = '';
 
   constructor() {
-    this.gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
+    // a computer without a graphics card: Chrome gives WebGL2 all the same, run on the processor (SwiftShader) in its GPU process, and this shader over
+    // the whole screen with 96 tiles of 512 px froze the whole browser on zooming in (a Windows office computer, launch day, 3 Dec 2026); the CPU
+    // loop paints the sky there instead
+    this.gl = this.canvas.getContext('webgl2', {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      failIfMajorPerformanceCaveat: true,
+    });
     const gl = this.gl;
     if (!gl) return;
+    if (softwareRenderer(gl)) {
+      this.gl = null;
+      return;
+    }
     const sh = (type: number, src: string) => {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src);

@@ -2,6 +2,7 @@
 // The background is NASA SVS's Deep Star Maps 2020 star map (Gaia DR2), the globe's default layer, as one equirectangular image
 // drawn from inside the sphere with a stereographic camera that turns as the page scrolls. Nothing is drawn or modelled on it.
 // Pictures on the page are real SPHEREx frames and DSS plates (web/public/landing/). Styles: ../landing.css (classes lp-).
+import { softwareRenderer } from '../lib/gpu';
 import { visibleInterval } from '../lib/idle';
 import { nextTask, taskHash, useUser, type User } from '../lib/account';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -168,8 +169,9 @@ function SkyBackdrop({ scroller }: { scroller: () => HTMLElement | null }) {
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
-    const gl = cv.getContext('webgl', { antialias: false, alpha: false });
-    if (!gl) return;
+    const gl = cv.getContext('webgl', { antialias: false, alpha: false, failIfMajorPerformanceCaveat: true });
+    // no graphics card: the turning sky over the whole page is left out (the page's own dark background stays), see lib/gpu.ts
+    if (!gl || softwareRenderer(gl)) return;
     const sh = (t: number, s: string) => {
       const o = gl.createShader(t)!;
       gl.shaderSource(o, s);
